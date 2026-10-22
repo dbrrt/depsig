@@ -104,6 +104,27 @@ catalog and findings unchanged.
 ### `POST /v1/analysis` — pipeline-yes
 
 No body. Reconciles every project version against the current catalog.
+This does not call an external service.
+
+### `POST /v1/sources/osv` — operator
+
+No body. Asks [OSV](https://osv.dev) which inventoried package versions are
+affected, stores those advisories as the local catalog, and reconciles
+findings. Repeating `POST /v1/analysis` after that uses the stored catalog
+and does not call OSV again.
+
+Components with no package URL are skipped. Components marked internal are
+not included in the query. A portfolio with nothing to query leaves the
+catalog unchanged.
+
+`200` with `{ "packages", "vulnerabilities", "findings" }`. `packages` is the
+number of package versions sent. `vulnerabilities` is the catalog size after
+alias merge. `findings` is the count across the portfolio.
+
+`502` `osv_unavailable` when OSV cannot be reached or its document cannot be
+read. The previous catalog and findings stay in place.
+
+`403` when the credential is not an operator.
 `200` with `{ "project_versions": <count>, "findings": <count> }`.
 
 ## Findings

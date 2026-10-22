@@ -6,6 +6,7 @@ test {
     _ = @import("unit/cyclonedx.zig");
     _ = @import("unit/import.zig");
     _ = @import("unit/cli.zig");
+    _ = @import("unit/osv.zig");
     _ = @import("unit/auth.zig");
     _ = @import("integration/portfolio.zig");
     _ = @import("integration/findings.zig");
@@ -15,4 +16,5 @@ test {
     _ = @import("integration/credentials.zig");
     _ = @import("integration/match.zig");
     _ = @import("integration/login.zig");
+    _ = @import("integration/osv.zig");
 }

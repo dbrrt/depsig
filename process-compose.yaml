@@ -1,0 +1,32 @@
+version: "0.5"
+
+processes:
+  api:
+    command: zig build run
+    environment:
+      - "DEPSIG_DB=${DEPSIG_DB}"
+      - "DEPSIG_LISTEN=${DEPSIG_LISTEN}"
+      - "DEPSIG_OPERATOR_TOKEN=${DEPSIG_OPERATOR_TOKEN}"
+    readiness_probe:
+      exec:
+        command: "nc -z 127.0.0.1 ${DEPSIG_API_PORT}"
+      initial_delay_seconds: 1
+      period_seconds: 1
+      timeout_seconds: 2
+      success_threshold: 1
+      failure_threshold: 60
+    shutdown:
+      signal: 15
+      timeout_seconds: 8
+
+  ui:
+    command: "pnpm dev --host 127.0.0.1 --port ${DEPSIG_UI_PORT}"
+    working_dir: web
+    depends_on:
+      api:
+        condition: process_healthy
+    environment:
+      - "DEPSIG_API=${DEPSIG_API}"
+    shutdown:
+      signal: 15
+      timeout_seconds: 8

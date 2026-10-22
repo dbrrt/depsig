@@ -9,6 +9,7 @@ pub const bom = @import("bom/cyclonedx.zig");
 pub const bom_import = @import("bom/import.zig");
 pub const cli = @import("cli.zig");
 pub const catalog_doc = @import("catalog/document.zig");
+pub const osv = @import("sources/osv.zig");
 pub const store = @import("store/sqlite.zig");
 pub const auth = @import("http/auth.zig");
 pub const app = @import("app.zig");

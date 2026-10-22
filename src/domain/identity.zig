@@ -70,8 +70,8 @@ pub fn parsePackagePurl(allocator: Allocator, raw: []const u8) error{ InvalidPur
     var body = stripFragmentAndQuery(raw);
     if (!std.mem.startsWith(u8, body, "pkg:")) return error.InvalidPurl;
     body = body[4..];
-    if (std.mem.indexOfScalar(u8, body, '@') != null) return error.InvalidPurl;
     const slash = std.mem.indexOfScalar(u8, body, '/') orelse return error.InvalidPurl;
+    if (versionAt(body[slash + 1 ..]) != null) return error.InvalidPurl;
     if (slash == 0) return error.InvalidPurl;
     const typ = try percentDecode(allocator, body[0..slash]);
     defer allocator.free(typ);
@@ -82,6 +82,18 @@ pub fn parsePackagePurl(allocator: Allocator, raw: []const u8) error{ InvalidPur
     if (path.len == 0) return error.InvalidPurl;
     for (path) |seg| if (seg.len == 0) return error.InvalidPurl;
     return joinPackage(allocator, typ, path[0 .. path.len - 1], path[path.len - 1], null);
+}
+
+/// Index of a version separator. A leading `@` on a scoped name is not one.
+fn versionAt(rest: []const u8) ?usize {
+    var i = rest.len;
+    while (i > 0) {
+        i -= 1;
+        if (rest[i] != '@') continue;
+        if (i == 0 or rest[i - 1] == '/') continue;
+        return i;
+    }
+    return null;
 }
 
 fn stripFragmentAndQuery(raw: []const u8) []const u8 {

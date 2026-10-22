@@ -7,6 +7,7 @@ const bom_import = @import("../bom/import.zig");
 const document = @import("../catalog/document.zig");
 const catalog = @import("../domain/catalog.zig");
 const jsonx = @import("../jsonx.zig");
+const osv = @import("../sources/osv.zig");
 const auth = @import("auth.zig");
 const pages = @import("pages.zig");
 
@@ -49,6 +50,10 @@ pub fn dispatch(
     }
     if (parts.len == 2 and eql(parts[0], "v1") and eql(parts[1], "analysis") and eql(method, "POST")) {
         return postAnalysis(store, arena);
+    }
+    if (parts.len == 3 and eql(parts[0], "v1") and eql(parts[1], "sources") and eql(parts[2], "osv") and eql(method, "POST")) {
+        if (actor.role != .operator) return forbidden(arena);
+        return postOsv(store, io, arena);
     }
     if (parts.len == 2 and eql(parts[0], "v1") and eql(parts[1], "credentials") and eql(method, "POST")) {
         if (actor.role != .operator) return forbidden(arena);
@@ -263,6 +268,38 @@ fn putCatalog(store: *Store, arena: Allocator, body: []const u8) !Response {
     try writeInt(&buf, @intCast(vulns.len));
     try buf.writeByte('}');
     return ok(arena, 200, buf.slice());
+}
+
+fn postOsv(store: *Store, io: std.Io, arena: Allocator) !Response {
+    const components = try store.inventory(arena);
+    const pulled = try osv.pull(arena, io, components);
+    switch (pulled) {
+        .unavailable => |message| return err(arena, 502, "osv_unavailable", message),
+        .none => return ok(arena, 200, try countsBody(arena, 0, try store.vulnerabilityCount(), try store.findingCount())),
+        .catalog => |text| {
+            const parsed = try document.parse(arena, text);
+            const records = switch (parsed) {
+                .invalid => |message| return err(arena, 502, "osv_unavailable", message),
+                .ok => |records| records,
+            };
+            const vulns = try catalog.merge(arena, records);
+            try store.replaceCatalog(arena, vulns);
+            const packages = std.mem.count(u8, try osv.queryDocument(arena, components), "\"purl\":");
+            return ok(arena, 200, try countsBody(arena, packages, @intCast(vulns.len), try store.findingCount()));
+        },
+    }
+}
+
+fn countsBody(arena: Allocator, packages: usize, vulnerabilities: i64, findings: i64) ![]u8 {
+    var buf = jsonx.Buf.init(arena);
+    try buf.write("{\"packages\":");
+    try writeInt(&buf, @intCast(packages));
+    try buf.write(",\"vulnerabilities\":");
+    try writeInt(&buf, vulnerabilities);
+    try buf.write(",\"findings\":");
+    try writeInt(&buf, findings);
+    try buf.writeByte('}');
+    return buf.toOwned();
 }
 
 fn postAnalysis(store: *Store, arena: Allocator) !Response {

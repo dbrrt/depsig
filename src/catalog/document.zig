@@ -75,7 +75,6 @@ fn parseAffected(allocator: Allocator, obj: std.json.ObjectMap) Allocator.Error!
             else => return null,
         };
         const purl_raw = stringField(entry, "purl") orelse return null;
-        if (std.mem.indexOfScalar(u8, purl_raw, '@') != null) return null;
         const purl = identity.parsePackagePurl(allocator, purl_raw) catch return null;
         errdefer allocator.free(purl);
         const versions = try stringArray(allocator, entry, "versions") orelse return null;

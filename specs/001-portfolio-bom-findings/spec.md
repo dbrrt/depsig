@@ -319,8 +319,11 @@ finding is gone.
 - One organization uses the system. There are no separate tenants. Pipeline
   credentials can publish and read every project version.
 - The vulnerability catalog is loaded by an operator from documents the
-  organization already has. Downloading the NVD, GitHub Advisories, or OSV on
-  a schedule is a later feature. The catalog's contents are the same facts
+  organization already has, or by `POST /v1/sources/osv`, which copies
+  advisories from the Open Source Vulnerabilities database into that catalog
+  and then reconciles. Matching stays local: a later analysis does not call
+  OSV. Scheduled NVD or GitHub Advisory downloads remain a later feature.
+  The catalog's contents are the same facts
   those sources publish: identifiers, aliases, affected packages, and severity.
 - This feature does not include a browser application, policy rules,
   notifications, exploit-prediction scores, license findings, hash or

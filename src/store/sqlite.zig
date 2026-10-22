@@ -317,6 +317,25 @@ pub const Store = struct {
 
     pub const AnalysisCount = struct { project_versions: i64, findings: i64 };
 
+    pub fn inventory(self: Store, allocator: Allocator) ![]model.Component {
+        const ids = try self.projectIds(allocator);
+        var out: std.ArrayList(model.Component) = .empty;
+        errdefer out.deinit(allocator);
+        for (ids) |id| {
+            const components = try self.loadComponents(allocator, id);
+            try out.appendSlice(allocator, components);
+        }
+        return out.toOwnedSlice(allocator);
+    }
+
+    pub fn findingCount(self: Store) !i64 {
+        return self.scalar("SELECT count(*) AS count FROM finding");
+    }
+
+    pub fn vulnerabilityCount(self: Store) !i64 {
+        return self.scalar("SELECT count(*) AS count FROM vulnerability");
+    }
+
     pub fn analyzeAll(self: Store, allocator: Allocator) !AnalysisCount {
         const vulns = try self.loadVulns(allocator);
         const ids = try self.projectIds(allocator);

@@ -107,7 +107,9 @@ pub fn merge(allocator: Allocator, records: []const model.RawAdvisory) Allocator
                     score_owner = record.id;
                 }
             }
-            if (std.mem.eql(u8, record.id, display)) label = record.label;
+            if (record.label) |value| {
+                if (label == null or std.mem.eql(u8, record.id, display)) label = value;
+            }
         }
         const severity = if (score) |value| types.Severity.fromScore(value) else (label orelse .unrated);
 

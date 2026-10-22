@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { emptyMetrics, type ApiComponent, type ApiFinding, type ApiProject } from "./depsig";
 import { FindingsAudit } from "./findings-audit";
 import { projectPath } from "./paths";
@@ -18,7 +18,6 @@ export function ProjectOverview({
   versions: ApiProject[];
 }) {
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState(project.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"save" | "current" | "bom" | "analyze" | null>(null);
@@ -27,8 +26,7 @@ export function ProjectOverview({
   const findingCount = findings.length;
   const metrics = project.metrics ?? emptyMetrics;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     setPending("save");
     setError(null);
     const trimmed = description.trim();
@@ -80,12 +78,15 @@ export function ProjectOverview({
   async function analyze() {
     setPending("analyze");
     setError(null);
-    const response = await fetch("/api/analysis", { method: "POST" });
-    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const response = await fetch("/api/sources/osv", { method: "POST" });
+    const body = (await response.json().catch(() => null)) as { vulnerabilities?: number; error?: { message?: string } } | null;
     setPending(null);
     if (!response.ok) {
-      setError(body?.error?.message ?? "Could not run analysis.");
+      setError(body?.error?.message ?? "Could not check OSV.");
       return;
+    }
+    if ((body?.vulnerabilities ?? 0) === 0) {
+      setError("OSV reported no advisories for these versions.");
     }
     router.refresh();
   }
@@ -106,7 +107,7 @@ export function ProjectOverview({
   }
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
+    <div className="flex min-h-0 flex-1 flex-col">
       <header className="px-5 pt-4">
         <p className="text-zinc-400">
           <a className="hover:text-zinc-700" href="/">
@@ -142,7 +143,7 @@ export function ProjectOverview({
             <a className="rounded-md border border-zinc-200 px-3 py-1.5 font-medium hover:bg-zinc-50" href="/">
               Projects
             </a>
-            <button className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-60" disabled={pending !== null} type="submit">
+            <button className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => void save()}>
               {pending === "save" ? "Saving…" : "Save"}
             </button>
           </div>
@@ -199,8 +200,9 @@ export function ProjectOverview({
               <div className="px-4 py-2.5 text-zinc-500">Document</div>
               <div className="px-4 py-2.5">
                 <input
-                  ref={fileRef}
+                  accept=".json,application/json"
                   className="sr-only"
+                  disabled={pending !== null}
                   id="project-sbom"
                   type="file"
                   onChange={(event) => {
@@ -209,16 +211,14 @@ export function ProjectOverview({
                     if (file) void publishBom(file);
                   }}
                 />
-                <button
-                  className="rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60"
-                  disabled={pending !== null}
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
+                <label
+                  className={`inline-block cursor-pointer rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 ${pending !== null ? "pointer-events-none opacity-60" : ""}`}
+                  htmlFor="project-sbom"
                 >
-                  {pending === "bom" ? "Publishing…" : sbom == null ? "Import manifest" : "Replace manifest"}
-                </button>
+                  {pending === "bom" ? "Publishing…" : sbom == null ? "Import package.json" : "Replace package.json"}
+                </label>
                 <p className="mt-1 text-zinc-500">
-                  CycloneDX, package.json, package-lock.json, yarn.lock, composer, Pipfile.lock, SPDX, go.mod, requirements.txt, Cargo.lock, Gemfile.lock, or pom.xml. A range such as ^1.2.3 is imported as 1.2.3.
+                  Choose a package.json. Dependencies become CycloneDX components. A range such as ^1.2.3 is imported as 1.2.3. package-lock.json, yarn.lock, and a CycloneDX file are accepted too.
                 </p>
               </div>
             </div>
@@ -241,7 +241,7 @@ export function ProjectOverview({
                       <tr className="border-t border-zinc-100" key={`${component.name}@${component.version}@${component.purl ?? ""}`}>
                         <td className="px-4 py-2">{component.name}</td>
                         <td className="px-4 py-2">{component.version}</td>
-                        <td className="px-4 py-2 text-zinc-500">{component.purl ?? "—"}</td>
+                        <td className="px-4 py-2 text-zinc-500">{component.purl ? displayPurl(component.purl) : "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -257,17 +257,17 @@ export function ProjectOverview({
             <div className="grid grid-cols-1 gap-2 p-3">
               <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => void analyze()}>
                 <CheckIcon />
-                {pending === "analyze" ? "Analyzing…" : "Analyze"}
+                {pending === "analyze" ? "Checking OSV…" : "Check OSV"}
               </button>
               <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null || sbom == null} type="button" onClick={() => void downloadBom()}>
                 <DocumentIcon />
                 Download SBOM
               </button>
-              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => fileRef.current?.click()}>
+              <label className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 ${pending !== null ? "pointer-events-none opacity-60" : ""}`} htmlFor="project-sbom">
                 <DocumentIcon />
-                {pending === "bom" ? "Publishing…" : sbom == null ? "Import SBOM" : "Replace SBOM"}
-              </button>
-              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="submit">
+                {pending === "bom" ? "Publishing…" : sbom == null ? "Import package.json" : "Replace package.json"}
+              </label>
+              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => void save()}>
                 <PencilIcon />
                 {pending === "save" ? "Saving…" : "Save description"}
               </button>
@@ -300,7 +300,7 @@ export function ProjectOverview({
               <HealthItem
                 ok={sbom != null}
                 title={sbom != null ? "Bill of materials added" : "Bill of materials missing"}
-                detail={sbom != null ? `${sbom.components} component${sbom.components === 1 ? "" : "s"} inventoried.` : "Import CycloneDX or a package manifest for this version."}
+                detail={sbom != null ? `${sbom.components} component${sbom.components === 1 ? "" : "s"} inventoried.` : "Import a package.json for this version."}
               />
               <HealthItem
                 ok={project.is_current}
@@ -310,7 +310,7 @@ export function ProjectOverview({
               <HealthItem
                 ok={findingCount > 0}
                 title={findingCount === 1 ? "1 finding" : `${findingCount} findings`}
-                detail={sbom == null ? "Analysis starts after a bill of materials is published." : findingCount === 0 ? "No findings for this version." : "Findings are recorded for this version."}
+                detail={sbom == null ? "OSV can be checked after a bill of materials is published." : findingCount === 0 ? "No findings yet. Check OSV to load advisories for these versions." : "Findings are recorded for this version."}
               />
             </ul>
           </section>
@@ -339,12 +339,20 @@ export function ProjectOverview({
           </section>
         </div>
       </div>
-    </form>
+    </div>
   );
 }
 
 function apiPath(name: string, version: string) {
   return `/api/projects/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
+}
+
+function displayPurl(purl: string) {
+  try {
+    return decodeURIComponent(purl);
+  } catch {
+    return purl;
+  }
 }
 
 function MetricChip({ label, value, tone }: { label: string; value: number; tone: string }) {

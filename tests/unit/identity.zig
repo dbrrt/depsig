@@ -28,8 +28,11 @@ test "gnv identity uses a unit separator and allows an empty group" {
     try std.testing.expectEqualStrings("gnv:\x1flib\x1f1", id);
 }
 
-test "catalog package url rejects a version" {
+test "catalog package url rejects a version and keeps a scoped name" {
     var a = arena();
     defer a.deinit();
     try std.testing.expectError(error.InvalidPurl, identity.parsePackagePurl(a.allocator(), "pkg:npm/left-pad@1.0.0"));
+    try std.testing.expectError(error.InvalidPurl, identity.parsePackagePurl(a.allocator(), "pkg:npm/@babel/core@8.0.0"));
+    const scoped = try identity.parsePackagePurl(a.allocator(), "pkg:npm/%40babel/core");
+    try std.testing.expectEqualStrings("pkg:npm/@babel/core", scoped);
 }
