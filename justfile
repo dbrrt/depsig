@@ -47,6 +47,10 @@ ui port="3000":
     cd web
     DEPSIG_API="${DEPSIG_API:-http://127.0.0.1:9999}" pnpm dev --host 127.0.0.1 --port {{port}}
 
+# Print CycloneDX JSON for a manifest. `-` reads stdin: just import -- -
+import file:
+    zig build run -- import {{file}}
+
 # Run the test suite.
 test:
     #!/usr/bin/env bash

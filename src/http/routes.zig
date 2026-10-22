@@ -3,6 +3,7 @@ const Allocator = std.mem.Allocator;
 const store_mod = @import("../store/sqlite.zig");
 const types = @import("../domain/types.zig");
 const bom = @import("../bom/cyclonedx.zig");
+const bom_import = @import("../bom/import.zig");
 const document = @import("../catalog/document.zig");
 const catalog = @import("../domain/catalog.zig");
 const jsonx = @import("../jsonx.zig");
@@ -81,6 +82,9 @@ pub fn dispatch(
         }
         if (parts.len == 6 and eql(parts[5], "bom") and eql(method, "PUT")) {
             return putBom(store, arena, name, version, body);
+        }
+        if (parts.len == 6 and eql(parts[5], "bom") and eql(method, "GET")) {
+            return getBom(store, arena, name, version);
         }
         if (parts.len == 6 and eql(parts[5], "components") and eql(method, "GET")) {
             return getComponents(store, arena, name, version);
@@ -174,7 +178,12 @@ fn deleteProject(store: *Store, arena: Allocator, name: []const u8, version: []c
 }
 
 fn putBom(store: *Store, arena: Allocator, name: []const u8, version: []const u8, body: []const u8) !Response {
-    const parsed = try bom.parse(arena, body);
+    const imported = try bom_import.toCycloneDx(arena, body);
+    const cyclonedx = switch (imported) {
+        .invalid => |message| return err(arena, 422, "invalid_bom", message),
+        .document => |text| text,
+    };
+    const parsed = try bom.parse(arena, cyclonedx);
     const components = switch (parsed) {
         .invalid => |message| return err(arena, 422, "invalid_bom", message),
         .ok => |components| components,
@@ -184,6 +193,34 @@ fn putBom(store: *Store, arena: Allocator, name: []const u8, version: []const u8
     try buf.write("{\"components\":");
     try writeInt(&buf, @intCast(count));
     try buf.writeByte('}');
+    return ok(arena, 200, buf.slice());
+}
+
+fn getBom(store: *Store, arena: Allocator, name: []const u8, version: []const u8) !Response {
+    const components = (try store.listComponents(arena, name, version)) orelse return err(arena, 404, "not_found", "project version not found");
+    var buf = jsonx.Buf.init(arena);
+    try buf.write("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[");
+    for (components, 0..) |component, i| {
+        if (i != 0) try buf.writeByte(',');
+        try buf.write("{\"type\":\"library\",\"name\":");
+        try buf.string(component.name);
+        try buf.write(",\"version\":");
+        try buf.string(component.version);
+        if (component.group) |group| {
+            try buf.write(",\"group\":");
+            try buf.string(group);
+        }
+        if (component.purl) |purl| {
+            try buf.write(",\"purl\":");
+            try buf.string(purl);
+        }
+        if (component.cpe) |cpe| {
+            try buf.write(",\"cpe\":");
+            try buf.string(cpe);
+        }
+        try buf.writeByte('}');
+    }
+    try buf.write("]}");
     return ok(arena, 200, buf.slice());
 }
 
@@ -377,7 +414,24 @@ fn writeProject(buf: *jsonx.Buf, project: Store.Project) !void {
         try writeInt(buf, project.sbom_components);
         try buf.writeByte('}');
     }
-    try buf.writeByte('}');
+    try buf.write(",\"metrics\":{");
+    try buf.write("\"critical\":");
+    try writeInt(buf, project.metrics.critical);
+    try buf.write(",\"high\":");
+    try writeInt(buf, project.metrics.high);
+    try buf.write(",\"medium\":");
+    try writeInt(buf, project.metrics.medium);
+    try buf.write(",\"low\":");
+    try writeInt(buf, project.metrics.low);
+    try buf.write(",\"unrated\":");
+    try writeInt(buf, project.metrics.unrated);
+    try buf.write(",\"suppressed\":");
+    try writeInt(buf, project.metrics.suppressed);
+    try buf.write(",\"open\":");
+    try writeInt(buf, project.metrics.open);
+    try buf.write(",\"risk\":");
+    try writeInt(buf, project.metrics.risk);
+    try buf.write("}}");
 }
 
 fn writeFinding(buf: *jsonx.Buf, finding: Store.Finding) !void {

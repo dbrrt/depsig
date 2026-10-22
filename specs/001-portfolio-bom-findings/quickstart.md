@@ -71,6 +71,20 @@ tests add (500 components; 50 project versions totaling 10,000 components):
 inventory visible on the publish response, and the new finding visible on
 the catalog response, both well inside the spec's limits on a local disk.
 
+## Import a manifest from the console
+
+`depsig import` reads a manifest and prints CycloneDX JSON. It does not open
+the database.
+
+```bash
+zig build run -- import package.json
+zig build run -- import - < package.json
+just import package.json
+```
+
+`-` reads stdin. The accepted files are the same set as
+`PUT /v1/projects/{name}/versions/{version}/bom`.
+
 ## Out of scope for this check
 
 No browser, no live NVD or OSV download, no Dependency-Track URL compatibility.

@@ -106,6 +106,17 @@ pub const Store = struct {
         return .revoked;
     }
 
+    pub const Metrics = struct {
+        critical: i64 = 0,
+        high: i64 = 0,
+        medium: i64 = 0,
+        low: i64 = 0,
+        unrated: i64 = 0,
+        suppressed: i64 = 0,
+        open: i64 = 0,
+        risk: i64 = 0,
+    };
+
     pub const Project = struct {
         id: i64,
         name: []const u8,
@@ -114,6 +125,7 @@ pub const Store = struct {
         is_current: bool,
         has_sbom: bool,
         sbom_components: i64,
+        metrics: Metrics = .{},
     };
 
     pub const Create = union(enum) { created: Project, conflict, invalid };
@@ -146,6 +158,7 @@ pub const Store = struct {
             .is_current = current != 0,
             .has_sbom = false,
             .sbom_components = 0,
+            .metrics = .{},
         } };
     }
 
@@ -174,9 +187,12 @@ pub const Store = struct {
                 .is_current = row.is_current != 0,
                 .has_sbom = row.has_sbom != 0,
                 .sbom_components = row.components,
+                .metrics = .{},
             });
         }
-        return out.toOwnedSlice(allocator);
+        const projects = try out.toOwnedSlice(allocator);
+        try self.attachMetrics(projects);
+        return projects;
     }
 
     pub fn setCurrent(self: Store, allocator: Allocator, name: []const u8, version: []const u8) !?Project {
@@ -619,7 +635,38 @@ pub const Store = struct {
             .is_current = row.is_current != 0,
             .has_sbom = row.has_sbom != 0,
             .sbom_components = row.components,
+            .metrics = try self.metricsFor(id),
         };
+    }
+
+    fn attachMetrics(self: Store, projects: []Project) !void {
+        const Row = struct {
+            project_version_id: i64,
+            severity: sqlite.Text,
+            state: sqlite.Text,
+            n: i64,
+        };
+        const stmt = try self.db.prepare(struct {}, Row, "SELECT project_version_id, severity, state, count(*) AS n FROM finding GROUP BY project_version_id, severity, state");
+        defer stmt.finalize();
+        try stmt.bind(.{});
+        defer stmt.reset();
+        while (try stmt.step()) |row| {
+            for (projects) |*project| {
+                if (project.id != row.project_version_id) continue;
+                addMetric(&project.metrics, row.severity.data, row.state.data, row.n);
+                break;
+            }
+        }
+    }
+
+    fn metricsFor(self: Store, id: i64) !Metrics {
+        var metrics = Metrics{};
+        const Row = struct { severity: sqlite.Text, state: sqlite.Text, n: i64 };
+        const stmt = try self.db.prepare(struct { id: i64 }, Row, "SELECT severity, state, count(*) AS n FROM finding WHERE project_version_id = :id GROUP BY severity, state");
+        defer stmt.finalize();
+        try stmt.bind(.{ .id = id });
+        while (try stmt.step()) |row| addMetric(&metrics, row.severity.data, row.state.data, row.n);
+        return metrics;
     }
 
     fn projectId(self: Store, name: []const u8, version: []const u8) !?i64 {
@@ -665,6 +712,26 @@ pub const Store = struct {
         self.db.exec("ROLLBACK", .{}) catch {};
     }
 };
+
+fn addMetric(metrics: *Store.Metrics, severity: []const u8, state: []const u8, n: i64) void {
+    if (std.mem.eql(u8, state, "false_positive") or std.mem.eql(u8, state, "not_affected")) {
+        metrics.suppressed += n;
+        return;
+    }
+    metrics.open += n;
+    const weight: i64 = if (std.mem.eql(u8, severity, "critical"))
+        10
+    else if (std.mem.eql(u8, severity, "high"))
+        5
+    else if (std.mem.eql(u8, severity, "medium"))
+        3
+    else if (std.mem.eql(u8, severity, "low"))
+        1
+    else
+        5;
+    metrics.risk += weight * n;
+    if (std.mem.eql(u8, severity, "critical")) metrics.critical += n else if (std.mem.eql(u8, severity, "high")) metrics.high += n else if (std.mem.eql(u8, severity, "medium")) metrics.medium += n else if (std.mem.eql(u8, severity, "low")) metrics.low += n else metrics.unrated += n;
+}
 
 fn optText(value: ?[]const u8) ?sqlite.Text {
     return if (value) |text| sqlite.text(text) else null;

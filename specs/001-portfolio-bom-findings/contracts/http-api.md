@@ -39,7 +39,12 @@ materials is accepted, then `{ "components": N }`. `409` on duplicate.
 
 ### `GET /v1/projects` — pipeline-yes
 
-`200` with `{ "projects": [ { "id", "name", "version", "is_current", "description", "sbom" } ] }`.
+`200` with `{ "projects": [ { "id", "name", "version", "is_current", "description", "sbom", "metrics" } ] }`.
+
+`metrics` counts findings that still affect the score. `false_positive` and
+`not_affected` are `suppressed` and are left out of the severity counts.
+`open` is the rest. `risk` is the Dependency-Track inherited score:
+critical 10, high 5, medium 3, low 1, unrated 5, summed over open findings.
 
 ### `PATCH /v1/projects/{name}/versions/{version}` — operator
 
@@ -68,12 +73,19 @@ remaining version becomes current.
 
 ### `PUT /v1/projects/{name}/versions/{version}/bom` — pipeline-yes
 
-Body is a CycloneDX JSON document. See [cyclonedx-ingest.md](cyclonedx-ingest.md).
+Body is a CycloneDX JSON document, or a known manifest that depsig converts
+to CycloneDX 1.6 before ingest. See [cyclonedx-ingest.md](cyclonedx-ingest.md).
 
 `200` with `{ "components": <count> }`. Replaces inventory and reconciles
 findings for that project version before responding. `404` if the project
 version does not exist. `422` if the document is rejected; inventory
 unchanged.
+
+### `GET /v1/projects/{name}/versions/{version}/bom` — pipeline-yes
+
+`200` with a CycloneDX 1.6 document built from the stored components.
+`components` is empty when nothing has been published. `404` if the project
+version does not exist.
 
 ### `GET /v1/projects/{name}/versions/{version}/components` — pipeline-yes
 

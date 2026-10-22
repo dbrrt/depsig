@@ -1,4 +1,4 @@
-import { apiHost, listProjects, type ApiProject } from "./depsig";
+import { apiHost, emptyMetrics, listProjects, type ApiProject } from "./depsig";
 import { ProjectsConsole, type ProjectRow } from "./projects-console";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,8 @@ function groupProjects(versions: ApiProject[]): ProjectRow[] {
         current: Boolean(current.is_current),
         versions: group.length,
         sbomComponents: current.sbom?.components ?? null,
+        open: current.metrics?.open ?? emptyMetrics.open,
+        risk: current.metrics?.risk ?? emptyMetrics.risk,
       };
     });
 }

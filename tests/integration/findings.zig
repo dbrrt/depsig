@@ -27,6 +27,21 @@ test "a catalog record produces one finding and a second analysis does not chang
     const second = try support.call(app, "GET", "/v1/projects/payments/versions/1.4.0/findings", support.operator, "");
     defer support.free(second);
     try std.testing.expectEqualStrings(first.body, second.body);
+
+    const listed = try support.call(app, "GET", "/v1/projects", support.operator, "");
+    defer support.free(listed);
+    try std.testing.expect(std.mem.indexOf(u8, listed.body, "\"metrics\":{\"critical\":0,\"high\":1,\"medium\":0,\"low\":0,\"unrated\":0,\"suppressed\":0,\"open\":1,\"risk\":5}") != null);
+
+    const exported = try support.call(app, "GET", "/v1/projects/payments/versions/1.4.0/bom", support.operator, "");
+    defer support.free(exported);
+    try std.testing.expectEqual(@as(u16, 200), exported.status);
+    try std.testing.expect(std.mem.indexOf(u8, exported.body, "\"bomFormat\":\"CycloneDX\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.body, "\"name\":\"left-pad\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exported.body, "pkg:npm/left-pad@1.0.0") != null);
+
+    const missing = try support.call(app, "GET", "/v1/projects/payments/versions/9.9.9/bom", support.operator, "");
+    defer support.free(missing);
+    try std.testing.expectEqual(@as(u16, 404), missing.status);
 }
 
 test "a component without a package url or cpe produces no finding" {

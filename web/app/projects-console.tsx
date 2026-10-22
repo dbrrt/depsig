@@ -13,6 +13,8 @@ export type ProjectRow = {
   current: boolean;
   versions: number;
   sbomComponents: number | null;
+  open: number;
+  risk: number;
 };
 
 type Filter = "all" | "current";
@@ -114,13 +116,15 @@ function ProjectTable({ projects }: { projects: ProjectRow[] }) {
             <th className="px-4 py-2.5 font-medium">Description</th>
             <th className="px-4 py-2.5 font-medium">Versions</th>
             <th className="px-4 py-2.5 font-medium">SBOM</th>
+            <th className="px-4 py-2.5 font-medium">Findings</th>
+            <th className="px-4 py-2.5 font-medium">Risk</th>
             <th className="w-10 px-3 py-2.5" />
           </tr>
         </thead>
         <tbody>
           {projects.length === 0 ? (
             <tr>
-              <td className="px-4 py-8 text-zinc-500" colSpan={6}>
+              <td className="px-4 py-8 text-zinc-500" colSpan={8}>
                 No project versions yet.
               </td>
             </tr>
@@ -155,8 +159,10 @@ function ProjectTable({ projects }: { projects: ProjectRow[] }) {
                   </td>
                   <td className="px-4 py-3 text-zinc-500">{project.description ?? "No description"}</td>
                   <td className="px-4 py-3">{project.versions}</td>
-                  <td className="px-4 py-3 text-zinc-500">{sbomLabel(project.sbomComponents)}</td>
-                  <td className="px-3 py-3 text-zinc-400">
+                <td className="px-4 py-3 text-zinc-500">{sbomLabel(project.sbomComponents)}</td>
+                <td className="px-4 py-3">{project.open}</td>
+                <td className="px-4 py-3 font-medium">{project.risk}</td>
+                <td className="px-3 py-3 text-zinc-400">
                     <a aria-label={`Edit ${project.name}`} className="hover:text-zinc-700" href={href}>
                       <GearIcon />
                     </a>
@@ -192,6 +198,8 @@ function ProjectGrid({ projects }: { projects: ProjectRow[] }) {
           <div className="mt-3 flex items-center gap-2">
             <StatusPill current={project.current} />
             <span className="text-zinc-500">{sbomLabel(project.sbomComponents)}</span>
+            <span className="text-zinc-500">{project.open} open</span>
+            <span className="font-medium">risk {project.risk}</span>
           </div>
         </a>
       ))}

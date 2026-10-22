@@ -45,6 +45,13 @@ test "publish replace and refuse an invalid bill of materials" {
     try std.testing.expect(std.mem.indexOf(u8, after.body, "left-pad") != null);
     try std.testing.expect(std.mem.indexOf(u8, after.body, "\"name\":\"b\"") == null);
 
+    const from_manifest = try support.call(app, "PUT", "/v1/projects/payments/versions/1.4.0/bom", support.operator,
+        \\{"name":"app","dependencies":{"left-pad":"^1.0.0","local":"workspace:*"}}
+    );
+    defer support.free(from_manifest);
+    try std.testing.expectEqual(@as(u16, 200), from_manifest.status);
+    try std.testing.expect(std.mem.indexOf(u8, from_manifest.body, "\"components\":1") != null);
+
     const rejected = try support.call(app, "PUT", "/v1/projects/payments/versions/1.4.0/bom", support.operator, invalid_bom);
     defer support.free(rejected);
     try std.testing.expectEqual(@as(u16, 422), rejected.status);

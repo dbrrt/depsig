@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export function AppShell({ api, children }: { api: string; children: ReactNode }) {
+export function AppShell({ api, active = "projects", children }: { api: string; active?: "projects" | "catalog"; children: ReactNode }) {
   return (
     <div className="flex h-screen bg-[#f5f6f8] text-[13px] text-zinc-900">
       <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-white">
@@ -13,9 +13,13 @@ export function AppShell({ api, children }: { api: string; children: ReactNode }
         </div>
         <nav className="px-3 py-2">
           <p className="px-2 pb-2 text-[11px] font-medium tracking-wide text-zinc-400">Workspace</p>
-          <a className="flex items-center gap-2 rounded-md bg-zinc-100 px-2 py-1.5 font-medium" href="/">
+          <a className={`flex items-center gap-2 rounded-md px-2 py-1.5 ${active === "projects" ? "bg-zinc-100 font-medium" : "hover:bg-zinc-50"}`} href="/">
             <LayersIcon />
             Projects
+          </a>
+          <a className={`mt-1 flex items-center gap-2 rounded-md px-2 py-1.5 ${active === "catalog" ? "bg-zinc-100 font-medium" : "hover:bg-zinc-50"}`} href="/catalog">
+            <CatalogIcon />
+            Catalog
           </a>
         </nav>
         <div className="mt-auto border-t border-zinc-200 px-4 py-3 text-zinc-500">
@@ -40,6 +44,15 @@ function SearchIcon() {
     <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
       <circle cx="11" cy="11" r="6" />
       <path d="M20 20l-3.5-3.5" />
+    </svg>
+  );
+}
+
+function CatalogIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M6 4h12v16H6z" />
+      <path d="M9 8h6M9 12h6M9 16h4" />
     </svg>
   );
 }

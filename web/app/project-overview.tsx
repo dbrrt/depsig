@@ -1,26 +1,31 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
-import type { ApiFinding, ApiProject } from "./depsig";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { emptyMetrics, type ApiComponent, type ApiFinding, type ApiProject } from "./depsig";
+import { FindingsAudit } from "./findings-audit";
 import { projectPath } from "./paths";
 
 export function ProjectOverview({
   project,
   findings,
+  components,
   versions,
 }: {
   project: ApiProject;
   findings: ApiFinding[];
+  components: ApiComponent[];
   versions: ApiProject[];
 }) {
   const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState(project.description ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<"save" | "current" | null>(null);
+  const [pending, setPending] = useState<"save" | "current" | "bom" | "analyze" | null>(null);
   const described = Boolean(project.description && project.description.trim());
   const sbom = project.sbom;
   const findingCount = findings.length;
+  const metrics = project.metrics ?? emptyMetrics;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,6 +60,51 @@ export function ProjectOverview({
     router.refresh();
   }
 
+  async function publishBom(file: File) {
+    setPending("bom");
+    setError(null);
+    const response = await fetch(`${apiPath(project.name, project.version)}/bom`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: await file.text(),
+    });
+    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    setPending(null);
+    if (!response.ok) {
+      setError(body?.error?.message ?? "Could not publish the bill of materials.");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function analyze() {
+    setPending("analyze");
+    setError(null);
+    const response = await fetch("/api/analysis", { method: "POST" });
+    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    setPending(null);
+    if (!response.ok) {
+      setError(body?.error?.message ?? "Could not run analysis.");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function downloadBom() {
+    const response = await fetch(`${apiPath(project.name, project.version)}/bom`);
+    if (!response.ok) {
+      setError("Could not export the bill of materials.");
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${project.name}-${project.version}.cdx.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
       <header className="px-5 pt-4">
@@ -80,6 +130,13 @@ export function ProjectOverview({
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">{project.version}</span>
             </h1>
             <p className="mt-1 text-zinc-500">Project version, bill of materials, and findings.</p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              <MetricChip label="Critical" value={metrics.critical} tone="bg-rose-50 text-rose-700" />
+              <MetricChip label="High" value={metrics.high} tone="bg-orange-50 text-orange-700" />
+              <MetricChip label="Medium" value={metrics.medium} tone="bg-amber-50 text-amber-800" />
+              <MetricChip label="Low" value={metrics.low} tone="bg-yellow-50 text-yellow-800" />
+              <MetricChip label="Risk" value={metrics.risk} tone="bg-zinc-900 text-white" />
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <a className="rounded-md border border-zinc-200 px-3 py-1.5 font-medium hover:bg-zinc-50" href="/">
@@ -138,12 +195,78 @@ export function ProjectOverview({
             <Definition label="SBOM" value={sbom == null ? "Not added" : sbom.components === 1 ? "1 component" : `${sbom.components} components`} />
             <Definition label="Components" value={sbom == null ? "—" : String(sbom.components)} />
             <Definition label="Findings" value={String(findingCount)} />
+            <div className="grid grid-cols-[10rem_1fr]">
+              <div className="px-4 py-2.5 text-zinc-500">Document</div>
+              <div className="px-4 py-2.5">
+                <input
+                  ref={fileRef}
+                  className="sr-only"
+                  id="project-sbom"
+                  type="file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void publishBom(file);
+                  }}
+                />
+                <button
+                  className="rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60"
+                  disabled={pending !== null}
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {pending === "bom" ? "Publishing…" : sbom == null ? "Import manifest" : "Replace manifest"}
+                </button>
+                <p className="mt-1 text-zinc-500">
+                  CycloneDX, package.json, package-lock.json, yarn.lock, composer, Pipfile.lock, SPDX, go.mod, requirements.txt, Cargo.lock, Gemfile.lock, or pom.xml. A range such as ^1.2.3 is imported as 1.2.3.
+                </p>
+              </div>
+            </div>
           </Panel>
+          <Panel title="Components">
+            {components.length === 0 ? (
+              <p className="px-4 py-3 text-zinc-500">No components in this version.</p>
+            ) : (
+              <div className="max-h-64 overflow-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-zinc-50 text-zinc-500">
+                    <tr>
+                      <th className="px-4 py-2 font-medium">Name</th>
+                      <th className="px-4 py-2 font-medium">Version</th>
+                      <th className="px-4 py-2 font-medium">Package URL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {components.map((component) => (
+                      <tr className="border-t border-zinc-100" key={`${component.name}@${component.version}@${component.purl ?? ""}`}>
+                        <td className="px-4 py-2">{component.name}</td>
+                        <td className="px-4 py-2">{component.version}</td>
+                        <td className="px-4 py-2 text-zinc-500">{component.purl ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+          <FindingsAudit findings={findings} />
         </div>
         <div className="space-y-4">
           <section className="rounded-lg border border-zinc-200">
             <h2 className="border-b border-zinc-200 px-4 py-2 font-medium">Actions</h2>
             <div className="grid grid-cols-1 gap-2 p-3">
+              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => void analyze()}>
+                <CheckIcon />
+                {pending === "analyze" ? "Analyzing…" : "Analyze"}
+              </button>
+              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null || sbom == null} type="button" onClick={() => void downloadBom()}>
+                <DocumentIcon />
+                Download SBOM
+              </button>
+              <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="button" onClick={() => fileRef.current?.click()}>
+                <DocumentIcon />
+                {pending === "bom" ? "Publishing…" : sbom == null ? "Import SBOM" : "Replace SBOM"}
+              </button>
               <button className="flex items-center justify-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60" disabled={pending !== null} type="submit">
                 <PencilIcon />
                 {pending === "save" ? "Saving…" : "Save description"}
@@ -177,7 +300,7 @@ export function ProjectOverview({
               <HealthItem
                 ok={sbom != null}
                 title={sbom != null ? "Bill of materials added" : "Bill of materials missing"}
-                detail={sbom != null ? `${sbom.components} component${sbom.components === 1 ? "" : "s"} inventoried.` : "Publish a CycloneDX document when the version is ready."}
+                detail={sbom != null ? `${sbom.components} component${sbom.components === 1 ? "" : "s"} inventoried.` : "Import CycloneDX or a package manifest for this version."}
               />
               <HealthItem
                 ok={project.is_current}
@@ -224,6 +347,14 @@ function apiPath(name: string, version: string) {
   return `/api/projects/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
 }
 
+function MetricChip({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
+      {label} {value}
+    </span>
+  );
+}
+
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-lg border border-zinc-200">
@@ -261,6 +392,15 @@ function HomeIcon() {
     <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
       <path d="M4 11.5L12 4l8 7.5" />
       <path d="M7 10.5V20h10v-9.5" />
+    </svg>
+  );
+}
+
+function DocumentIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M7 3.5h7l5 5V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
+      <path d="M14 3.5V9h5.5" />
     </svg>
   );
 }

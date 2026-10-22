@@ -2,6 +2,19 @@
 
 Accepted body for `PUT /v1/projects/{name}/versions/{version}/bom`.
 
+A CycloneDX document is ingested directly. These manifests are converted to
+CycloneDX 1.6 first: `package.json`, `package-lock.json`, `yarn.lock`,
+`composer.json`, `composer.lock`, `Pipfile.lock`, SPDX JSON, `go.mod`,
+`requirements.txt`, `Cargo.lock`, `Gemfile.lock`, and `pom.xml`.
+
+A range such as `^1.2.3` is imported as `1.2.3`, the version named by the
+range. A lockfile keeps the locked version. Entries with no concrete version
+(`*`, `workspace:*`, `file:`, git URLs, Maven `${property}`) are omitted.
+Composer platform packages (`php`, `ext-*`) are omitted. If the manifest is
+recognized and every dependency is omitted, the request is `422`.
+
+The converted document then follows the rules below.
+
 The document MUST be JSON with:
 
 | Field | Rule |

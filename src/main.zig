@@ -29,6 +29,31 @@ const Handler = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
+    var args = try std.process.Args.Iterator.initAllocator(init.minimal.args, init.gpa);
+    defer args.deinit();
+    var argv: std.ArrayList([]const u8) = .empty;
+    defer argv.deinit(init.gpa);
+    while (args.next()) |arg| try argv.append(init.gpa, try init.gpa.dupe(u8, arg));
+    defer for (argv.items) |arg| init.gpa.free(arg);
+    switch (depsig.cli.action(argv.items)) {
+        .serve => return serve(init),
+        .usage => {
+            try std.Io.File.stdout().writeStreamingAll(init.io, depsig.cli.usage_text);
+            return;
+        },
+        .@"error" => |message| {
+            std.Io.File.stderr().writeStreamingAll(init.io, message) catch {};
+            std.process.exit(1);
+        },
+        .import => |path| {
+            const status = depsig.cli.importFile(init.gpa, init.io, path);
+            if (status != 0) std.process.exit(status);
+            return;
+        },
+    }
+}
+
+fn serve(init: std.process.Init) !void {
     const allocator = init.gpa;
     const db_path = init.environ_map.get("DEPSIG_DB") orelse "depsig.sqlite";
     const db_z = try allocator.allocSentinel(u8, db_path.len, 0);
