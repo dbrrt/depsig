@@ -343,7 +343,7 @@ const Doc = struct {
         if (self.count >= types.max_components) return error.TooMany;
         if (self.count != 0) try self.buf.writeByte(',');
         self.count += 1;
-        try self.buf.write("{\"name\":");
+        try self.buf.write("{\"type\":\"library\",\"name\":");
         try self.buf.string(name);
         try self.buf.write(",\"version\":");
         try self.buf.string(version);

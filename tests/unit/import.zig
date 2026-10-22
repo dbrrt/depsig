@@ -37,9 +37,17 @@ fn expectPurl(items: []const model.Component, purl: []const u8) !void {
 test "package.json ranges aliases and skips become CycloneDX" {
     var a = arena();
     defer a.deinit();
-    const items = try load(a.allocator(),
+    const body =
         \\{"name":"app","dependencies":{"left-pad":"^1.0.0","@types/node":"~20.11.0","app-local":"workspace:*","aliased":"npm:left-pad@1.2.3"},"devDependencies":{"typescript":"^5.4.2"}}
-    );
+    ;
+    const imported = try importer.toCycloneDx(a.allocator(), body);
+    const document = switch (imported) {
+        .document => |text| text,
+        .invalid => return error.UnexpectedInvalid,
+    };
+    try std.testing.expect(std.mem.indexOf(u8, document, "\"bomFormat\":\"CycloneDX\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, document, "\"type\":\"library\"") != null);
+    const items = try load(a.allocator(), body);
     try std.testing.expectEqual(@as(usize, 4), items.len);
     try expectPurl(items, "pkg:npm/left-pad@1.0.0");
     try expectPurl(items, "pkg:npm/%40types/node@20.11.0");

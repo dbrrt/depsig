@@ -36,7 +36,8 @@ pub fn build(b: *std.Build) void {
 
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
-    b.step("run", "Run the depsig server").dependOn(&run_cmd.step);
+    run_cmd.addPassthruArgs();
+    b.step("run", "Run depsig. No arguments starts the API. import <manifest> prints CycloneDX.").dependOn(&run_cmd.step);
 
     const test_mod = b.createModule(.{
         .root_source_file = b.path("tests/all.zig"),
