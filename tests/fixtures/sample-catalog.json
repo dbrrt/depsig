@@ -1,0 +1,16 @@
+{
+  "vulnerabilities": [
+    {
+      "id": "GHSA-aaaa-bbbb-cccc",
+      "aliases": ["CVE-2024-0001"],
+      "severity": "low",
+      "score": 7.5,
+      "affected": [
+        {
+          "purl": "pkg:npm/left-pad",
+          "versions": ["1.0.0"]
+        }
+      ]
+    }
+  ]
+}

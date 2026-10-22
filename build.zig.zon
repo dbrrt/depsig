@@ -1,0 +1,17 @@
+.{
+    .name = .depsig,
+    .version = "0.0.1",
+    .fingerprint = 0x29144652bbbf1860,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .sqlite = .{ .path = "vendor/zig-sqlite" },
+        .httpz = .{ .path = "vendor/http.zig" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tests",
+        "vendor",
+    },
+}

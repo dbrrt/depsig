@@ -1,0 +1,13 @@
+{
+  "vulnerabilities": [
+    {
+      "id": "CVE-2024-9999",
+      "affected": [
+        {
+          "purl": "pkg:npm/left-pad",
+          "ranges": [{ "introduced": "not-a-version", "fixed": "2.0.0" }]
+        }
+      ]
+    }
+  ]
+}
