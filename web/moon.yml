@@ -1,0 +1,31 @@
+# https://moonrepo.dev/docs/config/project
+language: typescript
+layer: application
+stack: frontend
+
+project:
+  title: web
+  description: Projects UI for the depsig API.
+
+tasks:
+  build:
+    command: pnpm run build
+    description: Build the projects UI.
+    outputs:
+      - dist/**/*
+
+  dev:
+    description: Start the projects UI after the API is accepting connections.
+    preset: server
+    deps:
+      - depsig:ready
+    script: |
+      listen="${DEPSIG_LISTEN:-127.0.0.1:9999}"
+      host="${listen%:*}"
+      port="${listen##*:}"
+      if [ "$host" = "0.0.0.0" ]; then host="127.0.0.1"; fi
+      if [ -z "$DEPSIG_API" ]; then
+        export DEPSIG_API="http://${host}:${port}"
+      fi
+      ui_port="${DEPSIG_UI_PORT:-3000}"
+      exec pnpm dev --host 127.0.0.1 --port "$ui_port"

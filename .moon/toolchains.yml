@@ -1,0 +1,15 @@
+# https://moonrepo.dev/docs/config/toolchain
+# Tool versions are pinned in the root `.prototools`. node and pnpm inherit
+# those pins. Zig is a proto tool (there is no moon Zig toolchain plugin), so
+# Zig tasks call the `zig` shim, which resolves `.prototools`.
+
+javascript:
+  packageManager: pnpm
+  inferTasksFromScripts: true
+  # The API is a Zig project, not an npm package. Don't rewrite package.json.
+  syncProjectWorkspaceDependencies: false
+  dedupeOnLockfileChange: false
+
+node: {}
+
+pnpm: {}

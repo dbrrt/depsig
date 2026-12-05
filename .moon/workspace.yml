@@ -1,0 +1,13 @@
+# https://moonrepo.dev/docs/config/workspace
+projects:
+  depsig: "."
+  web: "web"
+
+# `moon run build` and `moon run test` target the API when no project is given.
+defaultProject: depsig
+
+versionConstraint: ">=2.6.8"
+
+vcs:
+  defaultBranch: "main"
+  provider: github

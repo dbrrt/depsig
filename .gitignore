@@ -6,3 +6,7 @@ zig-out/
 *.sqlite-shm
 .env
 depsig.sqlite
+
+# moon
+.moon/cache
+.moon/docker

@@ -1,0 +1,100 @@
+# https://moonrepo.dev/docs/config/project
+language: zig
+layer: application
+stack: backend
+
+project:
+  title: depsig
+  description: HTTP API that ingests CycloneDX BOMs and tracks portfolio findings.
+
+# The shell may export PROTO_ZIG_VERSION. Moon must use the version pinned in
+# `.prototools` / `.zig-version`, which is what this project builds with.
+env:
+  PROTO_ZIG_VERSION: "0.17.0"
+
+taskOptions:
+  envOverride:
+    - PROTO_ZIG_VERSION
+
+toolchains:
+  default: system
+
+fileGroups:
+  sources:
+    - build.zig
+    - build.zig.zon
+    - src/**/*
+    - vendor/**/*
+  tests:
+    - build.zig
+    - build.zig.zon
+    - src/**/*
+    - tests/**/*
+    - vendor/**/*
+
+tasks:
+  build:
+    command: zig build
+    description: Compile the depsig binary into zig-out.
+    inputs:
+      - group://sources
+    outputs:
+      - zig-out/**/*
+
+  test:
+    command: zig build test
+    description: Run the Zig test suite.
+    inputs:
+      - group://tests
+
+  serve:
+    command: zig build run
+    description: Run the API. Listens on 127.0.0.1:9999 unless DEPSIG_LISTEN is set.
+    preset: server
+    env:
+      DEPSIG_DB: ${DEPSIG_DB:-depsig.sqlite}
+      DEPSIG_LISTEN: ${DEPSIG_LISTEN:-127.0.0.1:9999}
+      DEPSIG_OPERATOR_TOKEN: ${DEPSIG_OPERATOR_TOKEN:-operator-token-for-local-run}
+    inputs:
+      - group://sources
+
+  ready:
+    description: Wait until the API accepts connections.
+    deps:
+      - target: serve
+        type: wait
+    options:
+      cache: false
+      internal: true
+      runInCI: false
+    script: |
+      listen="${DEPSIG_LISTEN:-127.0.0.1:9999}"
+      host="${listen%:*}"
+      port="${listen##*:}"
+      if [ "$host" = "0.0.0.0" ]; then host="127.0.0.1"; fi
+      i=0
+      while [ "$i" -lt 60 ]; do
+        if nc -z "$host" "$port"; then
+          exit 0
+        fi
+        i=$((i + 1))
+        sleep 1
+      done
+      echo "depsig API did not listen on ${host}:${port}" >&2
+      exit 1
+
+  import:
+    command: zig build run -- import
+    description: Print CycloneDX JSON for a manifest. Pass the file after --.
+    inputs:
+      - group://sources
+    options:
+      cache: false
+
+  dev:
+    command: noop
+    description: Start the API and the projects UI.
+    preset: server
+    deps:
+      - target: web:dev
+        type: wait
